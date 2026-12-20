@@ -1,0 +1,6 @@
+[project]
+name = "netguard-ai"
+version = "0.1.0"
+description = "Intelligent Network Intrusion Detection and Attack Classification System"
+requires-python = ">=3.12,<3.13"
+dependencies = []
