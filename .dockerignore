@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.git/
+.github/
+data/
+notebooks/
+src/
+logs/
+app1.py
+.DS_Store
+Thumbs.db
