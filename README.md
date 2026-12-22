@@ -6,10 +6,14 @@ NetGuard AI is a machine-learning-based network traffic analysis application bui
 > **Detection and alerting only.** NetGuard AI does not block traffic, quarantine hosts, or modify network devices. It is a decision-support prototype, not a replacement for a production IDS/IPS or security operations process.
 
 ## Table of Contents
+- [Problem Statement and Proposed Solution](#problem-statement-and-proposed-solution)
 - [Project Overview](#project-overview)
 - [Features](#features)
 - [Dataset](#dataset)
+- [Exploratory Data Analysis](#exploratory-data-analysis)
+- [Model Development and Selection](#model-development-and-selection)
 - [Model and Evaluation](#model-and-evaluation)
+- [Notebook and Python Scripts](#notebook-and-python-scripts)
 - [Application Workflow](#application-workflow)
 - [Project Structure](#project-structure)
 - [Run Locally](#run-locally)
@@ -18,6 +22,31 @@ NetGuard AI is a machine-learning-based network traffic analysis application bui
 - [Limitations](#limitations)
 - [Future Improvements](#future-improvements)
 - [Acknowledgements](#acknowledgements)
+
+## Problem Statement and Proposed Solution
+
+### The problem
+
+Enterprise networks generate large volumes of traffic records. Security teams need to identify suspicious activity quickly, distinguish benign traffic from malicious patterns, and prioritize alerts for investigation. Reviewing every flow manually is time-consuming, while simple rule-based detection may not capture every pattern represented in labeled historical traffic.
+
+This project addresses a focused machine-learning problem: **given a network-flow record with the expected UNSW-NB15 features, can a supervised model classify it as normal traffic or one of the known attack categories?**
+
+### Why machine learning?
+
+A supervised multiclass classifier can learn statistical patterns from labeled network-flow records and apply the learned mapping consistently to new records that follow the same feature schema. The model can support an analyst by highlighting suspicious records and assigning a predicted category. It does not replace analyst validation, network monitoring, or signature-based security controls.
+
+### Proposed solution
+
+NetGuard AI implements the following approach:
+
+1. Use the labeled UNSW-NB15 training data to learn normal and attack traffic patterns.
+2. Explore class distribution, feature types, relationships, and feature importance to understand the dataset and its limitations.
+3. Build a preprocessing-and-classification pipeline for numeric and categorical features.
+4. Compare candidate tree-ensemble models and experiment with class weighting and Random Forest leaf-size settings.
+5. Evaluate with class-aware metrics, select a model, and serialize the complete pipeline.
+6. Provide a Streamlit interface that validates uploaded records, displays predictions, and records policy-based alerts.
+
+The system recognizes the ten labels present in the dataset. It is not designed or validated to identify attack types outside those labels.
 
 ## Project Overview
 
@@ -77,6 +106,28 @@ Categorical features are encoded in the preprocessing pipeline. Unknown categori
 
 **Input requirement:** uploaded files must contain the model's expected feature columns with valid values. The application validates the input schema and rejects invalid numeric values rather than producing predictions from malformed data.
 
+## Exploratory Data Analysis
+
+The EDA work is documented in [`notebooks/01_data_exploration.ipynb`](notebooks/01_data_exploration.ipynb). It examines the training and testing data structure, target distribution, feature types, data quality, and relationships that may help explain class separability.
+
+Key preparation decisions:
+- Use `attack_cat` as the multiclass prediction target.
+- Exclude `id` because it is a record identifier, not a traffic behavior feature.
+- Exclude `label` to avoid including the binary target as an input to the multiclass model.
+- Separate numeric and categorical columns and preprocess them in a pipeline.
+- Check for missing and non-finite values before model fitting.
+- Review class imbalance and per-class metrics rather than relying on accuracy alone.
+
+Feature importance is used as a model-based diagnostic to understand which inputs contribute to the fitted model. It should not be interpreted as proof of causation or as a universal ranking of network threat indicators.
+
+## Model Development and Selection
+
+The model development workflow is documented in [`notebooks/02_model_training.ipynb`](notebooks/02_model_training.ipynb) and the supporting experiment scripts under [`src/`](src/).
+
+The experiments include a Random Forest baseline, a comparison of Random Forest with Extra Trees using a shared stratified validation split, and additional experiments involving class-weight settings and Random Forest minimum leaf sizes. These experiments investigate the trade-off between overall performance and performance on less frequent attack classes. The selected model is `RF_leaf_4`; the metrics below document its measured validation and official test-set performance.
+
+Model selection considers Balanced Accuracy and Macro F1 alongside Accuracy and Weighted F1 because the target classes are imbalanced. The official test set was used in earlier baseline evaluation, so it is not treated as a completely untouched final holdout.
+
 ## Model and Evaluation
 
 The selected model is a **Random Forest classifier**:
@@ -108,6 +159,23 @@ The serialized model and preprocessing pipeline are stored in `models/netguard_i
 The official testing set was also used during earlier baseline evaluation and model comparison in this project. Therefore, these results should **not** be described as performance on a completely untouched final holdout set.
 
 Class-level performance is uneven. The model performs strongly on classes such as Generic and Normal, while minority classes such as Analysis and Backdoor have substantially weaker F1 scores. Accuracy alone does not describe performance across all attack categories; Balanced Accuracy and Macro F1 are included to make class imbalance more visible.
+
+## Notebook and Python Scripts
+
+The project keeps the analysis and training notebooks in `notebooks/` and supporting reproducible experiment scripts in `src/`.
+
+| Resource | Purpose |
+|---|---|
+| `notebooks/01_data_exploration.ipynb` | Dataset exploration and EDA |
+| `notebooks/02_model_training.ipynb` | Model training, comparison, evaluation, and selection |
+| `src/train_baseline.py` | Reproducible Random Forest baseline experiment |
+| `src/compare_rf_vs_extratrees.py` | Random Forest versus Extra Trees comparison |
+| `src/compare_rf_leaf_sizes.py` | Random Forest leaf-size experiments |
+| `src/compare_rf_weights.py` | Random Forest class-weight experiments |
+| `src/compare_class_weights.py` | Additional class-weight comparison |
+| `src/analyze_dataset.py` | Dataset analysis helper |
+
+The scripts are supporting experiment implementations; the notebooks remain the primary narrative record of the project workflow. A single consolidated `.py` export of the complete final training notebook is a separate reproducibility improvement and should not be confused with the existing experiment scripts.
 
 ## Application Workflow
 
