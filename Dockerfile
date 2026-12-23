@@ -22,6 +22,6 @@ COPY models/ ./models/
 # Create persistent log directory.
 RUN mkdir -p /app/logs
 
-EXPOSE 8501
+EXPOSE 7860
 
-CMD ["uv", "run", "--no-sync", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=8501"]
+CMD ["uv", "run", "--no-sync", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=7860"]
