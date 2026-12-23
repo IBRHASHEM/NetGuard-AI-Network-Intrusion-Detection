@@ -160,6 +160,26 @@ The official testing set was also used during earlier baseline evaluation and mo
 
 Class-level performance is uneven. The model performs strongly on classes such as Generic and Normal, while minority classes such as Analysis and Backdoor have substantially weaker F1 scores. Accuracy alone does not describe performance across all attack categories; Balanced Accuracy and Macro F1 are included to make class imbalance more visible.
 
+### Model Performance Visualizations
+
+The following figures summarize validation performance, official test-set performance, and feature importance.
+
+#### Validation Confusion Matrix
+
+![Validation Confusion Matrix](reports/figures/validation_confusion_matrix.png)
+
+#### Official Testing-Set Confusion Matrix
+
+![Testing Confusion Matrix](reports/figures/testing_confusion_matrix.png)
+
+#### Random Forest Feature Importance
+
+![Feature Importance](reports/figures/feature_importance.png)
+
+#### Permutation Feature Importance
+
+![Permutation Feature Importance](reports/figures/permutation_feature_importance.png)
+
 ## Notebook and Python Scripts
 
 The project keeps the analysis and training notebooks in `notebooks/` and supporting reproducible experiment scripts in `src/`.
