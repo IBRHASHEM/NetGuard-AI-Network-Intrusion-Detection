@@ -15,6 +15,7 @@ NetGuard AI is a machine-learning-based network traffic analysis application bui
 - [Model and Evaluation](#model-and-evaluation)
 - [Notebook and Python Scripts](#notebook-and-python-scripts)
 - [Application Workflow](#application-workflow)
+- [Application Screenshots](#application-screenshots)
 - [FastAPI Reference](#fastapi-reference)
 - [Project Structure](#project-structure)
 - [Run Locally](#run-locally)
@@ -219,6 +220,18 @@ The workflow is:
 
 For local development, the Streamlit application connects to FastAPI at `http://127.0.0.1:8000`. In Docker, both services run in the same container; Streamlit is exposed on port `7860`, while the API listens on the container loopback interface.
 
+## Application Screenshots
+
+The following screenshots show the NetGuard AI Streamlit dashboard and its main analysis views.
+
+| Main Dashboard | Detection Results |
+|---|---|
+| ![NetGuard AI main dashboard](reports/figures/screenshots/dashboard.jpg) | ![Network intrusion detection results](reports/figures/screenshots/detection_results.jpg) |
+
+| Model Evaluation | Security Alerts |
+|---|---|
+| ![Model evaluation metrics](reports/figures/screenshots/model_evaluation.jpg) | ![NetGuard AI security alerts](reports/figures/screenshots/security_alerts.jpg) |
+
 ### Alert severity policy
 
 Severity is assigned by an application policy; it is **not** a measured estimate of real-world impact or exploitability.
@@ -272,7 +285,8 @@ NetGuard-AI-Network-Intrusion-Detection/
 │   └── 02_model_training.ipynb
 ├── src/                    # EDA and model experiment scripts
 ├── reports/
-│   └── figures/             # Evaluation plots and confusion matrices
+│   └── figures/             # Evaluation plots, confusion matrices, and app screenshots
+│       └── screenshots/     # Streamlit application screenshots
 └── logs/                    # Created at runtime
     ├── detection_history.csv
     └── security_alerts.csv
