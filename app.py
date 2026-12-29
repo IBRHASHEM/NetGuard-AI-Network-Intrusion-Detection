@@ -1,6 +1,6 @@
 from pathlib import Path
 from uuid import uuid4
-
+import requests
 import joblib
 import numpy as np
 import pandas as pd
@@ -8,9 +8,9 @@ import streamlit as st
 
 from sklearn.metrics import (
     accuracy_score,
-    balanced_accuracy_score,
     classification_report,
     f1_score,
+    recall_score,
 )
 
 
@@ -26,7 +26,7 @@ SECURITY_ALERTS_LOG = LOG_DIR / "security_alerts.csv"
 DETECTION_HISTORY_LOG = LOG_DIR / "detection_history.csv"
 
 BATCH_SIZE = 50000
-
+API_URL = "http://127.0.0.1:8000"
 # Initial policy-based severity levels.
 # These levels describe alert priority, not confirmed business impact.
 SEVERITY_MAP = {
@@ -167,15 +167,25 @@ def calculate_evaluation_metrics(
     return {
         "accuracy": float(accuracy_score(y_true, y_pred)),
         "balanced_accuracy": float(
-            balanced_accuracy_score(y_true, y_pred)
+            recall_score(
+                y_true,
+                y_pred,
+                labels=y_true.unique(),
+                average="macro",
+                zero_division=0,
+            )
         ),
         "macro_f1": float(
-            f1_score(y_true, y_pred, average="macro", zero_division=0)
+            f1_score(
+                y_true,
+                y_pred,
+                average="macro",
+                zero_division=0,
+            )
         ),
         "y_true": y_true,
         "y_pred": y_pred,
     }
-
 
 def write_analysis_logs(
     results: pd.DataFrame,
@@ -278,59 +288,49 @@ st.divider()
 # 4. Load Trained Model
 # ============================================================
 
-@st.cache_resource
-def load_model(model_path):
-    return joblib.load(model_path)
-
-
-if not MODEL_PATH.exists():
-    st.error(f"Model file not found: {MODEL_PATH}")
-    st.stop()
-
-try:
-    model = load_model(str(MODEL_PATH))
-except Exception as error:
-    st.error(f"Could not load the model: {error}")
-    st.stop()
-
-
 # ============================================================
-# 5. Retrieve Model Features and Preprocessing Configuration
+# 4. Connect to FastAPI and Retrieve Model Metadata
 # ============================================================
 
-try:
-    expected_features = list(model.feature_names_in_)
-    preprocessor = model.named_steps["preprocessor"]
-
-    numeric_columns = list(preprocessor.transformers_[0][2])
-    categorical_columns = list(preprocessor.transformers_[1][2])
-
-except (AttributeError, KeyError, IndexError) as error:
-    st.error(
-        f"Could not retrieve model preprocessing configuration: {error}"
+@st.cache_data(ttl=60)
+def get_model_metadata():
+    response = requests.get(
+        f"{API_URL}/metadata",
+        timeout=10,
     )
+    response.raise_for_status()
+    return response.json()
+
+
+try:
+    metadata = get_model_metadata()
+
+    expected_features = metadata["features"]
+    numeric_columns = metadata["numeric_features"]
+    categorical_columns = metadata["categorical_features"]
+
+except requests.RequestException as error:
+    st.error(f"Could not connect to NetGuard AI API: {error}")
     st.stop()
+
+except (KeyError, ValueError) as error:
+    st.error(f"Invalid API metadata: {error}")
+    st.stop()
+
 
 if set(numeric_columns).intersection(categorical_columns):
     st.error("Model configuration error: overlapping feature groups.")
     st.stop()
 
 if set(numeric_columns + categorical_columns) != set(expected_features):
-    st.error(
-        "Model configuration error: preprocessing features "
-        "do not match the expected model features."
-    )
+    st.error("Model configuration error: inconsistent model features.")
     st.stop()
 
 required_categorical = {"proto", "service", "state"}
 
 if not required_categorical.issubset(set(categorical_columns)):
-    st.error(
-        "Model schema mismatch: proto, service and state "
-        "must be categorical features."
-    )
+    st.error("Model schema mismatch: required categorical features are missing.")
     st.stop()
-
 
 # ============================================================
 # 6. Upload Network Traffic CSV
@@ -540,14 +540,34 @@ if uploaded_file is not None:
                 end = min(start + BATCH_SIZE, total_records)
                 X_batch = X_input.iloc[start:end]
 
-                batch_predictions = model.predict(X_batch)
-                batch_probabilities = model.predict_proba(X_batch)
-                batch_confidence = (
-                    batch_probabilities.max(axis=1) * 100
+
+                # Send the current batch to FastAPI.
+                batch_records = (
+                    X_batch.astype(object)
+                    .where(pd.notna(X_batch), None)
+                    .to_dict(orient="records")
                 )
 
-                predictions_list.extend(batch_predictions)
-                confidence_list.extend(batch_confidence)
+                api_response = requests.post(
+                    f"{API_URL}/predict",
+                    json={"records": batch_records},
+                    timeout=300,
+                )
+
+                api_response.raise_for_status()
+
+                batch_results = api_response.json()["predictions"]
+
+                predictions_list.extend(
+                    item["predicted_attack"]
+                    for item in batch_results
+                )
+
+                confidence_list.extend(
+                    item["confidence_percent"]
+                    for item in batch_results
+                )
+
 
                 progress_bar.progress(batch_number / total_batches)
                 status_text.text(

@@ -33,3 +33,7 @@ Thumbs.db
 .env.*
 !.env.example
 
+
+# Temporary prediction test files
+data/prediction_sample.csv
+data/prediction_results.csv

@@ -15,13 +15,16 @@ ENV UV_LINK_MODE=copy
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
-# Copy application and trained model.
-COPY app.py ./
-COPY models/ ./models/
+# Copy application files.
+COPY app.py api.py start.sh ./
 
-# Create persistent log directory.
-RUN mkdir -p /app/logs
+# Copy only the original trained model.
+COPY models/netguard_intrusion_classifier.joblib ./models/
+
+# Create application log directory.
+RUN mkdir -p /app/logs \
+    && chmod +x /app/start.sh
 
 EXPOSE 7860
 
-CMD ["uv", "run", "--no-sync", "streamlit", "run", "app.py", "--server.address=0.0.0.0", "--server.port=7860"]
+CMD ["./start.sh"]
