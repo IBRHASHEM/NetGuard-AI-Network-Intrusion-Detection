@@ -1,7 +1,7 @@
 # NetGuard AI
 ### Intelligent Network Intrusion Detection & Attack Classification
 
-NetGuard AI is a machine-learning-based network traffic analysis application built with **Python, scikit-learn, Streamlit, and Docker**. It analyzes network-flow records and classifies each record as **Normal** or one of nine attack categories from the UNSW-NB15 dataset.
+NetGuard AI is a machine-learning-based network traffic analysis application built with **Python, scikit-learn, FastAPI, Streamlit, and Docker**. It analyzes network-flow records and classifies each record as **Normal** or one of nine attack categories from the UNSW-NB15 dataset.
 
 > **Detection and alerting only.** NetGuard AI does not block traffic, quarantine hosts, or modify network devices. It is a decision-support prototype, not a replacement for a production IDS/IPS or security operations process.
 
@@ -15,6 +15,7 @@ NetGuard AI is a machine-learning-based network traffic analysis application bui
 - [Model and Evaluation](#model-and-evaluation)
 - [Notebook and Python Scripts](#notebook-and-python-scripts)
 - [Application Workflow](#application-workflow)
+- [FastAPI Reference](#fastapi-reference)
 - [Project Structure](#project-structure)
 - [Run Locally](#run-locally)
 - [Run with Docker](#run-with-docker)
@@ -44,7 +45,7 @@ NetGuard AI implements the following approach:
 3. Build a preprocessing-and-classification pipeline for numeric and categorical features.
 4. Compare candidate tree-ensemble models and experiment with class weighting and Random Forest leaf-size settings.
 5. Evaluate with class-aware metrics, select a model, and serialize the complete pipeline.
-6. Provide a Streamlit interface that validates uploaded records, displays predictions, and records policy-based alerts.
+6. Expose model inference through FastAPI and provide a Streamlit interface that validates uploaded records, displays predictions, and records policy-based alerts.
 
 The system recognizes the ten labels present in the dataset. It is not designed or validated to identify attack types outside those labels.
 
@@ -53,10 +54,11 @@ The system recognizes the ten labels present in the dataset. It is not designed 
 NetGuard AI demonstrates an end-to-end machine-learning workflow for network intrusion detection:
 1. Explore and prepare network traffic data.
 2. Train and evaluate a multiclass classification model.
-3. Serve predictions through a Streamlit web interface.
-4. Generate severity-based alerts for suspicious records.
-5. Keep analysis history and alert records for review.
-6. Package the application as a Docker container.
+3. Serve model inference through a **FastAPI** service.
+4. Provide a **Streamlit** dashboard that communicates with the API.
+5. Generate severity-based alerts for suspicious records.
+6. Keep analysis history and alert records for review.
+7. Package the API and dashboard together in a Docker container.
 
 The classifier recognizes these 10 target classes:
 
@@ -84,6 +86,8 @@ The classifier recognizes these 10 target classes:
 - Export analysis results for further review.
 - Maintain separate CSV files for analysis history and security alerts.
 - Run locally or in Docker.
+- Use a dedicated FastAPI inference service, separate from the Streamlit presentation layer.
+- Access health, model metadata, and batch prediction endpoints.
 
 ## Dataset
 
@@ -199,13 +203,21 @@ The scripts are supporting experiment implementations; the notebooks remain the 
 
 ## Application Workflow
 
-1. The user uploads a CSV file.
-2. NetGuard AI checks the input columns and validates feature values.
-3. The preprocessing pipeline transforms the input features.
-4. The classifier predicts a class and confidence score for each record.
-5. The application marks records as Normal or suspicious.
-6. Suspicious records receive a policy-based severity level.
-7. The analysis summary and alert records are written to application logs.
+NetGuard AI uses a two-service architecture:
+
+- **Streamlit (`app.py`)** provides the user interface, CSV upload, analysis views, and downloadable results.
+- **FastAPI (`api.py`)** loads the serialized preprocessing/model pipeline and performs validated batch inference.
+
+The workflow is:
+
+1. The user uploads a CSV file through Streamlit.
+2. Streamlit validates the uploaded data and sends feature records to the FastAPI `/predict` endpoint in batches.
+3. FastAPI validates the required model features and numeric values.
+4. The preprocessing pipeline transforms the input features and the classifier predicts a class and confidence score for each record.
+5. FastAPI returns predictions, confidence, alert labels, and severity levels to Streamlit.
+6. Streamlit displays the analysis and writes the analysis summary and security alerts to application logs.
+
+For local development, the Streamlit application connects to FastAPI at `http://127.0.0.1:8000`. In Docker, both services run in the same container; Streamlit is exposed on port `7860`, while the API listens on the container loopback interface.
 
 ### Alert severity policy
 
@@ -218,14 +230,35 @@ Severity is assigned by an application policy; it is **not** a measured estimate
 | Medium | Analysis, Fuzzers, Reconnaissance |
 | Normal | Normal |
 
+## FastAPI Reference
+
+The API loads the original trained pipeline from `models/netguard_intrusion_classifier.joblib` when the service starts.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Returns service health and whether the model is loaded. |
+| `GET` | `/metadata` | Returns model type, supported classes, and the 42 expected input features. |
+| `POST` | `/predict` | Accepts a batch of network-flow records and returns multiclass predictions. |
+
+Interactive API documentation is available at `http://127.0.0.1:8000/docs` when running locally.
+
+`POST /predict` expects a JSON object containing a `records` array. Each record must include all 42 model input features. A request can contain up to 50,000 records; the Streamlit application sends large files to the API in smaller batches.
+
+The response includes `total_records`, `normal_records`, `suspicious_records`, and a `predictions` array. Each prediction contains `predicted_attack`, `severity`, `confidence_percent`, and `alert`.
+
 ## Project Structure
 
 ```text
 NetGuard-AI-Network-Intrusion-Detection/
-├── app.py
+├── app.py                 # Streamlit dashboard
+├── api.py                 # FastAPI inference service
+├── train.py               # Reproducible model training script
+├── predict.py             # Command-line CSV prediction utility
+├── start.sh               # Starts API and Streamlit in Docker
 ├── Dockerfile
 ├── .dockerignore
 ├── pyproject.toml
+├── requirements.txt        # Locked runtime dependencies
 ├── uv.lock
 ├── data/
 │   ├── UNSW_NB15_training-set.csv
@@ -237,8 +270,10 @@ NetGuard-AI-Network-Intrusion-Detection/
 ├── notebooks/
 │   ├── 01_data_exploration.ipynb
 │   └── 02_model_training.ipynb
-├── src/
-└── logs/
+├── src/                    # EDA and model experiment scripts
+├── reports/
+│   └── figures/             # Evaluation plots and confusion matrices
+└── logs/                    # Created at runtime
     ├── detection_history.csv
     └── security_alerts.csv
 ```
@@ -258,10 +293,37 @@ Runtime log files are created by the application and are not required to be comm
 git clone https://github.com/IBRHASHEM/NetGuard-AI-Network-Intrusion-Detection.git
 cd NetGuard-AI-Network-Intrusion-Detection
 uv sync --frozen --no-dev
-uv run --no-sync streamlit run app.py
 ```
 
-Open the local URL displayed by Streamlit (normally [http://localhost:8501](http://localhost:8501)).
+Start the FastAPI inference service in **PowerShell window 1**:
+
+```powershell
+uv run uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+Start the Streamlit dashboard in **PowerShell window 2**:
+
+```powershell
+uv run streamlit run app.py
+```
+
+Open [http://localhost:8501](http://localhost:8501) for the dashboard. The API health endpoint is available at [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health), and interactive API documentation is at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+
+### Optional: command-line predictions
+
+The standalone prediction utility reads a CSV, runs the original trained model, and writes an output CSV with prediction columns:
+
+```powershell
+uv run python predict.py --input .\data\UNSW_NB15_testing-set.csv --output .\predictions.csv
+```
+
+To retrain the model and save a candidate pipeline under `models/`:
+
+```powershell
+uv run python train.py
+```
+
+`train.py` writes `models/netguard_intrusion_classifier_candidate.joblib`; it does not overwrite the original deployed model.
 
 ## Run with Docker
 
@@ -275,19 +337,19 @@ docker build -t netguard-ai:1.0 .
 
 ### Start the container
 
-The following PowerShell example maps host port 8502 to Streamlit's port inside the container and mounts a local logs directory for persistence:
+The container starts FastAPI and Streamlit together. Streamlit listens on container port `7860`; FastAPI listens on `127.0.0.1:8000` inside the container. The following PowerShell example maps host port `7860` to the dashboard and mounts a local logs directory for persistence:
 
 ```powershell
 New-Item -ItemType Directory -Force .\logs | Out-Null
 
 docker run -d `
   --name netguard-ai `
-  -p 8502:8501 `
+  -p 7860:7860 `
   -v "${PWD}\logs:/app/logs" `
   netguard-ai:1.0
 ```
 
-Open [http://localhost:8502](http://localhost:8502).
+Open [http://localhost:7860](http://localhost:7860).
 
 ### Useful Docker commands
 
@@ -319,6 +381,7 @@ Treat uploaded traffic data and generated logs as potentially sensitive security
 - Performance varies by class; some minority attack categories have weak F1 performance.
 - Severity mapping is a configurable application policy, not a risk assessment based on live threat intelligence.
 - The application provides detection and alerting only. It does not automatically block connections or remediate compromised systems.
+- The FastAPI service is intended for use by the local Streamlit application in this prototype; the Docker image does not publish the API port externally.
 - Results depend on the quality, schema, and representativeness of uploaded data.
 - The raw `UNSW-NB15_2.csv` file is not a supported application input; its schema has not been validated for this model pipeline.
 
