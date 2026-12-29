@@ -372,7 +372,7 @@ if uploaded_file is not None:
     st.write("### Uploaded Data Preview")
     st.dataframe(
         traffic_df.head(10),
-        use_container_width=True,
+        width="stretch",
     )
 
     col1, col2 = st.columns(2)
@@ -471,7 +471,7 @@ if uploaded_file is not None:
         )
         st.dataframe(
             diagnostics_df,
-            use_container_width=True,
+            width="stretch",
         )
 
         with st.expander("View invalid value examples"):
@@ -479,7 +479,7 @@ if uploaded_file is not None:
                 st.write(f"**{column}**")
                 st.dataframe(
                     examples.rename("Count").to_frame(),
-                    use_container_width=True,
+                    width="stretch",
                 )
     else:
         st.success("No invalid numeric values were detected.")
@@ -489,7 +489,7 @@ if uploaded_file is not None:
             X_input.dtypes.astype(str)
             .rename("Data Type")
             .to_frame(),
-            use_container_width=True,
+            width="stretch",
         )
 
     with st.expander("View Categorical Feature Examples"):
@@ -671,7 +671,7 @@ if uploaded_file is not None:
         ]
         st.dataframe(
             results_df[prediction_columns].head(1000),
-            use_container_width=True,
+            width="stretch",
         )
 
         if len(results_df) > 1000:
@@ -728,7 +728,7 @@ if uploaded_file is not None:
 
         col1, col2 = st.columns(2)
         with col1:
-            st.dataframe(distribution, use_container_width=True)
+            st.dataframe(distribution, width="stretch")
 
         with col2:
             st.bar_chart(
@@ -781,7 +781,7 @@ if uploaded_file is not None:
 
             st.dataframe(
                 alerts_df[alert_columns].head(1000),
-                use_container_width=True,
+                width="stretch",
             )
 
             if len(alerts_df) > 1000:

@@ -37,3 +37,6 @@ Thumbs.db
 # Temporary prediction test files
 data/prediction_sample.csv
 data/prediction_results.csv
+
+# Local backup files
+app.py.backup
